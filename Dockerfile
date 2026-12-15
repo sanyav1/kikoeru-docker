@@ -23,7 +23,8 @@ COPY kikoeru-express/package.json kikoeru-express/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY kikoeru-express/ ./
 COPY --from=frontend /frontend/dist/pwa /build/kikoeru-quasar/dist/pwa
-RUN npm run build && npm prune --omit=dev --no-audit --no-fund
+# keep devDependencies: upstream requires some at runtime (e.g. serve-index), as its own image does
+RUN npm run build
 
 # ---- runtime ----
 FROM node:${NODE_BACKEND}

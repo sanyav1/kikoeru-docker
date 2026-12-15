@@ -11,18 +11,33 @@ English / Korean / Chinese UI and publishes it to `ghcr.io/sanyav1/kikoeru`.
 Each image tag pins both submodules to exact commits. The image is a drop-in replacement for
 `number17/kikoeru` (same paths, volumes, port and config).
 
+## Branches and tags
+
+Same model in both forks:
+
+| Branch | Content | Rule |
+|---|---|---|
+| `alpha` | mirror of upstream `alpha` (Number178) | fast-forward only, never commit here |
+| `mod` | upstream + our modifications (English/Korean UI, …) | exists only in our forks; upstream releases are **merged** in |
+| `feat/*` | optional topic branches | merged into `mod` |
+
+Release tag: `<upstream image tag>-mod`, e.g. `v0.6.21-20261115-mod`. The same tag is put on the
+`mod` commit of each fork and on the commit of this repo that pins them. Pushing it here builds
+`ghcr.io/sanyav1/kikoeru:<tag>` (and `:latest`). Tagged commits are never rewritten (merges, not
+rebases), so every tag keeps pointing at what was released.
+
 ## Versions
 
-| Image tag | Based on upstream image | kikoeru-express | kikoeru-quasar |
+| Image tag | Upstream image | kikoeru-express upstream commit | kikoeru-quasar upstream commit |
 |---|---|---|---|
-| `v0.6.21-20261115-i18n.1` | `number17/kikoeru:v0.6.21-20261115` | `b0a8bd6` (upstream) | `i18n/v0.6.21` on top of `aacf7e4` |
+| `v0.6.21-20261115-mod` | `number17/kikoeru:v0.6.21-20261115` | `b0a8bd6` | `aacf7e4` |
 
-How the upstream pins were identified: upstream publishes images by hand (its CI is disabled) and
-its git tags are not reliable, so the commits were matched against the published image — the
-backend JS rebuilt from `b0a8bd6` and the frontend chunks rebuilt from `aacf7e4` are byte-identical
-to `number17/kikoeru:v0.6.21-20261115`.
+Upstream publishes images by hand (its CI is disabled) and its git tags are not reliable, so
+upstream commits are matched against the published image: the backend JS rebuilt from `b0a8bd6`
+and the frontend chunks rebuilt from `aacf7e4` are byte-identical to
+`number17/kikoeru:v0.6.21-20261115`.
 
-## Build
+## Build locally
 
 ```sh
 git clone --recurse-submodules https://github.com/sanyav1/kikoeru-docker.git
@@ -30,22 +45,22 @@ docker build -t kikoeru .
 ```
 
 Stages: Node 12 builds the Quasar PWA (`quasar build -m pwa`) → Node 22 compiles the backend
-(`npm run build`, which copies the PWA into `dist/src/public`) → slim Node 22 runtime with
-`tini` and `ffmpeg`.
+(`npm run build`, which copies the PWA into `dist/src/public`) → Node 22 runtime with `tini` and
+`ffmpeg`, laid out like `number17/kikoeru` (drop-in replacement: same paths, volumes, port).
 
-## Release
+## Updating to a new upstream release
 
-```sh
-git tag v0.6.21-20261115-i18n.1 && git push origin v0.6.21-20261115-i18n.1
-```
-
-GitHub Actions builds linux/amd64 and pushes `ghcr.io/sanyav1/kikoeru:<tag>` and `:latest`.
-
-## Updating to a new upstream version
-
-1. Find the upstream commits for the new `number17/kikoeru` tag (compare build output as above).
-2. In each fork: `git fetch upstream`, then rebase the i18n branch onto the new commit as a new
-   branch, e.g. `git rebase --onto <new> <old> i18n/v0.6.21` → `i18n/v0.6.22`.
-   Resolve conflicts, then convert any new Chinese strings (`npm run i18n:check` in kikoeru-quasar
-   lists hard-coded Chinese left in templates/scripts).
-3. Point the submodules at the new commits, update the table above, tag, push.
+1. Find the upstream commits behind the new `number17/kikoeru` tag: the last commit before the
+   image's build time in each repo, then confirm by building and comparing `dist/` with the image.
+2. Merge them into `mod` (also refreshes the `alpha` mirrors and runs the i18n check):
+   ```sh
+   tools/mod.sh merge v0.6.22-20261201 <express-commit> <quasar-commit>
+   ```
+   Resolve any conflicts, translate strings the check reports as new hard-coded Chinese
+   (`kikoeru-quasar/src/i18n/<locale>/<Component>.json`), commit on `mod`.
+3. Build and test: `docker build -t kikoeru-test .`
+4. Add a row to the Versions table, commit, then release:
+   ```sh
+   tools/mod.sh release v0.6.22-20261201
+   ```
+   This tags both forks and this repo as `v0.6.22-20261201-mod`, pushes, and CI publishes the image.

@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Release helper for the "-mod" images.
+#
+# Branch model (same in both forks, sanyav1/kikoeru-express and sanyav1/kikoeru-quasar):
+#   alpha   mirror of upstream (Number178) alpha — never commit here
+#   mod     our branch: upstream + our modifications; upstream releases are MERGED in
+#   feat/*  optional topic branches, merged into mod
+# Release tag (forks and this repo): <upstream image tag>-mod, e.g. v0.6.21-20261115-mod
+#
+# Usage:
+#   tools/mod.sh merge   <upstream-tag> <express-upstream-commit> <quasar-upstream-commit>
+#       update the alpha mirrors, merge the given upstream commits into mod in both submodules,
+#       run the i18n check. Stops on conflicts: resolve, commit, re-run.
+#   tools/mod.sh release <upstream-tag>
+#       tag both submodules' mod HEAD as <upstream-tag>-mod, push mod + tags, commit the
+#       submodule bump here, tag it, push -> GitHub Actions builds ghcr.io/<owner>/kikoeru:<tag>-mod
+set -euo pipefail
+cd "$(dirname "$0")/.."
+SUBS=(kikoeru-express kikoeru-quasar)
+
+die() { echo "error: $*" >&2; exit 1; }
+check_tag() { [[ $1 =~ ^v[0-9]+\.[0-9]+\.[0-9]+-[0-9]{8}$ ]] || die "upstream tag must look like v0.6.21-20261115 (no -mod)"; }
+
+i18n_check() {
+  docker run --rm -u "$(id -u):$(id -g)" -v "$PWD/kikoeru-quasar":/w -w /w node:12.22.12-bullseye \
+    node scripts/i18n-check.js
+}
+
+cmd_merge() {
+  local tag=$1; check_tag "$tag"; shift
+  local -A ref=([kikoeru-express]=$1 [kikoeru-quasar]=$2)
+  for s in "${SUBS[@]}"; do
+    echo "== $s: merging upstream ${ref[$s]} into mod"
+    git -C "$s" diff --quiet && git -C "$s" diff --cached --quiet || die "$s has uncommitted changes"
+    git -C "$s" fetch --quiet origin
+    git -C "$s" fetch --quiet --tags upstream
+    git -C "$s" push --quiet origin "refs/remotes/upstream/alpha:refs/heads/alpha"   # keep the mirror current
+    git -C "$s" checkout --quiet mod
+    git -C "$s" merge --quiet --ff-only origin/mod 2>/dev/null || true
+    git -C "$s" merge-base --is-ancestor "${ref[$s]}" upstream/alpha || echo "   note: ${ref[$s]} is not on upstream/alpha"
+    if git -C "$s" merge-base --is-ancestor "${ref[$s]}" mod; then echo "   already merged"; continue; fi
+    git -C "$s" merge --no-ff -m "Merge upstream ${ref[$s]} for $tag" "${ref[$s]}" \
+      || die "conflicts in $s: resolve, 'git -C $s commit', then re-run this command"
+  done
+  echo "== i18n check (hard-coded Chinese added upstream shows up here)"
+  i18n_check || echo "   -> translate the strings above on mod, commit, then build and test: docker build -t kikoeru-test ."
+}
+
+cmd_release() {
+  local tag=$1; check_tag "$tag"; local rel="$tag-mod"
+  local x=(-- . ':!kikoeru-express' ':!kikoeru-quasar')   # submodule pointer changes are expected
+  git diff --quiet "${x[@]}" && git diff --cached --quiet "${x[@]}" || die "kikoeru-docker has uncommitted changes"
+  for s in "${SUBS[@]}"; do
+    [ "$(git -C "$s" branch --show-current)" = mod ] || die "$s is not on mod"
+    git -C "$s" diff --quiet && git -C "$s" diff --cached --quiet || die "$s has uncommitted changes"
+    git -C "$s" rev-parse -q --verify "refs/tags/$rel" >/dev/null && die "$s already has tag $rel"
+  done
+  i18n_check || die "i18n check failed"
+  for s in "${SUBS[@]}"; do
+    git -C "$s" tag -a "$rel" -m "$rel: upstream $tag + modifications"
+    git -C "$s" push --quiet origin mod "refs/tags/$rel"
+    echo "== $s: $rel -> $(git -C "$s" rev-parse --short HEAD)"
+  done
+  git add kikoeru-express kikoeru-quasar
+  git diff --cached --quiet || git commit --quiet -m "Release $rel"
+  git tag -a "$rel" -m "$rel"
+  git push --quiet origin HEAD "refs/tags/$rel"
+  echo "== pushed $rel; GitHub Actions now builds ghcr.io/<owner>/kikoeru:$rel"
+}
+
+case "${1:-}" in
+  merge)   [ $# -eq 4 ] || die "usage: $0 merge <upstream-tag> <express-commit> <quasar-commit>"; cmd_merge "$2" "$3" "$4" ;;
+  release) [ $# -eq 2 ] || die "usage: $0 release <upstream-tag>"; cmd_release "$2" ;;
+  *) sed -n '2,18p' "$0"; exit 2 ;;
+esac
