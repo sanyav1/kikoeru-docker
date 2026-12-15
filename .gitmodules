@@ -1,0 +1,6 @@
+[submodule "kikoeru-express"]
+	path = kikoeru-express
+	url = https://github.com/sanyav1/kikoeru-express.git
+[submodule "kikoeru-quasar"]
+	path = kikoeru-quasar
+	url = https://github.com/sanyav1/kikoeru-quasar.git
