@@ -11,10 +11,11 @@
 #   tools/mod.sh merge   <upstream-tag> <express-upstream-commit> <quasar-upstream-commit>
 #       update the alpha mirrors, merge the given upstream commits into mod in both submodules,
 #       run the i18n check. Stops on conflicts: resolve, commit, re-run.
-#   tools/mod.sh release <upstream-tag>
+#   tools/mod.sh release <upstream-tag> [notes.md]
 #       tag both submodules' mod HEAD as <upstream-tag>-mod, push mod + tags, commit the
 #       submodule bump here, tag it, push -> GitHub Actions builds ghcr.io/<owner>/kikoeru:<tag>-mod;
-#       creates the GitHub release (release-notes/<tag>-mod.md + LLM disclosure)
+#       creates the GitHub release: pinned commits + image, then notes.md if given (not
+#       stored in the repo; or edit the release on GitHub later), then the LLM disclosure
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SUBS=(kikoeru-express kikoeru-quasar)
@@ -48,7 +49,8 @@ cmd_merge() {
 }
 
 cmd_release() {
-  local tag=$1; check_tag "$tag"; local rel="$tag-mod"
+  local tag=$1 notes=${2:-}; check_tag "$tag"; local rel="$tag-mod"
+  [ -z "$notes" ] || [ -f "$notes" ] || die "notes file not found: $notes"
   local x=(-- . ':!kikoeru-express' ':!kikoeru-quasar')   # submodule pointer changes are expected
   git diff --quiet "${x[@]}" && git diff --cached --quiet "${x[@]}" || die "kikoeru-docker has uncommitted changes"
   for s in "${SUBS[@]}"; do
@@ -67,14 +69,14 @@ cmd_release() {
   git tag -a "$rel" -m "$rel"
   git push --quiet origin HEAD "refs/tags/$rel"
   echo "== pushed $rel; GitHub Actions now builds ghcr.io/<owner>/kikoeru:$rel"
-  release_notes "$tag" "$rel" > "${TMPDIR:-/tmp}/kikoeru-$rel-notes.md"
+  release_notes "$tag" "$rel" "$notes" > "${TMPDIR:-/tmp}/kikoeru-$rel-notes.md"
   gh release create "$rel" --verify-tag --title "$rel" --notes-file "${TMPDIR:-/tmp}/kikoeru-$rel-notes.md"
   rm -f "${TMPDIR:-/tmp}/kikoeru-$rel-notes.md"
 }
 
-# GitHub release notes: pins + image, optional release-notes/<rel>.md, LLM disclosure (always).
+# GitHub release notes: pins + image, optional notes file, LLM disclosure (always).
 release_notes() {
-  local tag=$1 rel=$2 owner
+  local tag=$1 rel=$2 notes=${3:-} owner
   owner=$(gh repo view --json owner --jq .owner.login)
   cat <<NOTES
 Based on upstream \`number17/kikoeru:$tag\`.
@@ -87,13 +89,13 @@ Based on upstream \`number17/kikoeru:$tag\`.
 Image: \`ghcr.io/$owner/kikoeru:$rel\` (linux/amd64)
 
 NOTES
-  [ -f "release-notes/$rel.md" ] && { cat "release-notes/$rel.md"; echo; }
+  if [ -n "$notes" ]; then cat "$notes"; echo; fi
   echo "---"
   echo "_This project was developed with the assistance of a large language model (LLM). Changes were reviewed, built and tested before release._"
 }
 
 case "${1:-}" in
   merge)   [ $# -eq 4 ] || die "usage: $0 merge <upstream-tag> <express-commit> <quasar-commit>"; cmd_merge "$2" "$3" "$4" ;;
-  release) [ $# -eq 2 ] || die "usage: $0 release <upstream-tag>"; cmd_release "$2" ;;
+  release) [ $# -eq 2 ] || [ $# -eq 3 ] || die "usage: $0 release <upstream-tag> [notes.md]"; cmd_release "$2" "${3:-}" ;;
   *) sed -n '2,18p' "$0"; exit 2 ;;
 esac
