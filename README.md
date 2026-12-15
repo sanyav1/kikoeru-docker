@@ -21,7 +21,8 @@ Same model in both forks:
 | `mod` | upstream + our modifications (English/Korean UI, …) | exists only in our forks; upstream releases are **merged** in |
 | `feat/*` | optional topic branches | merged into `mod` |
 
-Release tag: `<upstream image tag>-mod`, e.g. `v0.6.21-20261115-mod`. The same tag is put on the
+Release tag: `<upstream image tag>-mod<N>`, e.g. `v0.6.21-20261115-mod1`, where N counts our
+releases on the same upstream version (`-mod1`, `-mod2`, …). The same tag is put on the
 `mod` commit of each fork and on the commit of this repo that pins them. Pushing it here builds
 `ghcr.io/sanyav1/kikoeru:<tag>` (and `:latest`). Tagged commits are never rewritten (merges, not
 rebases), so every tag keeps pointing at what was released.
@@ -30,7 +31,7 @@ rebases), so every tag keeps pointing at what was released.
 
 | Image tag | Upstream image | kikoeru-express upstream commit | kikoeru-quasar upstream commit |
 |---|---|---|---|
-| `v0.6.21-20261115-mod` | `number17/kikoeru:v0.6.21-20261115` | `b0a8bd6` | `aacf7e4` |
+| `v0.6.21-20261115-mod1` | `number17/kikoeru:v0.6.21-20261115` | `b0a8bd6` | `aacf7e4` |
 
 Upstream publishes images by hand (its CI is disabled) and its git tags are not reliable, so
 upstream commits are matched against the published image: the backend JS rebuilt from `b0a8bd6`
@@ -62,6 +63,7 @@ Stages: Node 12 builds the Quasar PWA (`quasar build -m pwa`) → Node 22 compil
 4. Add a row to the Versions table, commit, then release (optionally with a notes file, which is
    not committed — the GitHub release page is where release notes live):
    ```sh
-   tools/mod.sh release v0.6.22-20261201 [notes.md]
+   tools/mod.sh release v0.6.22-20261201 1 [notes.md]
    ```
-   This tags both forks and this repo as `v0.6.22-20261201-mod`, pushes, and CI publishes the image.
+   This tags both forks and this repo as `v0.6.22-20261201-mod1`, pushes, and CI publishes the
+   image. Further releases on the same upstream version use 2, 3, …

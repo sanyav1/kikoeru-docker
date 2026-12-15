@@ -1,10 +1,10 @@
 name: Build and push image
 
-# Push a tag such as v0.6.21-20261115-mod to publish ghcr.io/<owner>/kikoeru:<tag> (+ latest).
+# Push a tag such as v0.6.21-20261115-mod1 to publish ghcr.io/<owner>/kikoeru:<tag> (+ latest).
 # workflow_dispatch builds the current commit and pushes it as :edge.
 on:
   push:
-    tags: ["v*-mod"]
+    tags: ["v*-mod*"]
   workflow_dispatch:
 
 permissions:
