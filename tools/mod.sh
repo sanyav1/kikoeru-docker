@@ -13,7 +13,8 @@
 #       run the i18n check. Stops on conflicts: resolve, commit, re-run.
 #   tools/mod.sh release <upstream-tag>
 #       tag both submodules' mod HEAD as <upstream-tag>-mod, push mod + tags, commit the
-#       submodule bump here, tag it, push -> GitHub Actions builds ghcr.io/<owner>/kikoeru:<tag>-mod
+#       submodule bump here, tag it, push -> GitHub Actions builds ghcr.io/<owner>/kikoeru:<tag>-mod;
+#       creates the GitHub release (release-notes/<tag>-mod.md + LLM disclosure)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SUBS=(kikoeru-express kikoeru-quasar)
@@ -66,6 +67,29 @@ cmd_release() {
   git tag -a "$rel" -m "$rel"
   git push --quiet origin HEAD "refs/tags/$rel"
   echo "== pushed $rel; GitHub Actions now builds ghcr.io/<owner>/kikoeru:$rel"
+  release_notes "$tag" "$rel" > "${TMPDIR:-/tmp}/kikoeru-$rel-notes.md"
+  gh release create "$rel" --verify-tag --title "$rel" --notes-file "${TMPDIR:-/tmp}/kikoeru-$rel-notes.md"
+  rm -f "${TMPDIR:-/tmp}/kikoeru-$rel-notes.md"
+}
+
+# GitHub release notes: pins + image, optional release-notes/<rel>.md, LLM disclosure (always).
+release_notes() {
+  local tag=$1 rel=$2 owner
+  owner=$(gh repo view --json owner --jq .owner.login)
+  cat <<NOTES
+Based on upstream \`number17/kikoeru:$tag\`.
+
+| Component | Commit |
+|---|---|
+| kikoeru-express | [\`$(git -C kikoeru-express rev-parse --short HEAD)\`](https://github.com/$owner/kikoeru-express/tree/$rel) |
+| kikoeru-quasar | [\`$(git -C kikoeru-quasar rev-parse --short HEAD)\`](https://github.com/$owner/kikoeru-quasar/tree/$rel) |
+
+Image: \`ghcr.io/$owner/kikoeru:$rel\` (linux/amd64)
+
+NOTES
+  [ -f "release-notes/$rel.md" ] && { cat "release-notes/$rel.md"; echo; }
+  echo "---"
+  echo "_This project was developed with the assistance of a large language model (LLM). Changes were reviewed, built and tested before release._"
 }
 
 case "${1:-}" in

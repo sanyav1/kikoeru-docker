@@ -59,7 +59,7 @@ Stages: Node 12 builds the Quasar PWA (`quasar build -m pwa`) → Node 22 compil
    Resolve any conflicts, translate strings the check reports as new hard-coded Chinese
    (`kikoeru-quasar/src/i18n/<locale>/<Component>.json`), commit on `mod`.
 3. Build and test: `docker build -t kikoeru-test .`
-4. Add a row to the Versions table, commit, then release:
+4. Add a row to the Versions table and write `release-notes/<tag>-mod.md`, commit, then release:
    ```sh
    tools/mod.sh release v0.6.22-20261201
    ```
